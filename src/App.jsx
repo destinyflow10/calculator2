@@ -1,122 +1,206 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   INITIAL_STATE,
-  applyOperator,
-  clearCalculator,
-  evaluate,
-  inputDecimal,
-  inputDigit,
-} from './calculator.js';
+  PRESET_TIP_PERCENTS,
+  evaluateTipState,
+  formatCurrency,
+  stepPeople,
+} from './tipCalculator.js';
 import './App.css';
-
-const OPERATOR_LABELS = {
-  '+': '+',
-  '-': '−',
-  '*': '×',
-  '/': '÷',
-};
-
-const BUTTONS = [
-  { label: 'C', type: 'clear', span: 3 },
-  { label: '÷', value: '/', type: 'operator' },
-  { label: '7', value: '7', type: 'digit' },
-  { label: '8', value: '8', type: 'digit' },
-  { label: '9', value: '9', type: 'digit' },
-  { label: '×', value: '*', type: 'operator' },
-  { label: '4', value: '4', type: 'digit' },
-  { label: '5', value: '5', type: 'digit' },
-  { label: '6', value: '6', type: 'digit' },
-  { label: '−', value: '-', type: 'operator' },
-  { label: '1', value: '1', type: 'digit' },
-  { label: '2', value: '2', type: 'digit' },
-  { label: '3', value: '3', type: 'digit' },
-  { label: '+', value: '+', type: 'operator' },
-  { label: '0', value: '0', type: 'digit', span: 2 },
-  { label: '.', value: '.', type: 'decimal' },
-  { label: '=', value: '=', type: 'equals' },
-];
 
 export default function App() {
   const [state, setState] = useState(INITIAL_STATE);
 
-  const handleAction = (button) => {
-    setState((prev) => {
-      switch (button.type) {
-        case 'digit':
-          return inputDigit(prev, button.value);
-        case 'decimal':
-          return inputDecimal(prev);
-        case 'operator':
-          return applyOperator(prev, button.value);
-        case 'equals':
-          return evaluate(prev);
-        case 'clear':
-          return clearCalculator();
-        default:
-          return prev;
-      }
-    });
+  const { errors, result } = evaluateTipState(state);
+  const isInitial =
+    state.bill === INITIAL_STATE.bill &&
+    state.tipPercent === INITIAL_STATE.tipPercent &&
+    state.people === INITIAL_STATE.people;
+
+  const updateField = (field) => (event) => {
+    const { value } = event.target;
+    setState((prev) => ({ ...prev, [field]: value }));
   };
 
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      const { key } = event;
-      if (/^[0-9]$/.test(key)) {
-        setState((prev) => inputDigit(prev, key));
-      } else if (key === '.') {
-        setState((prev) => inputDecimal(prev));
-      } else if (key in OPERATOR_LABELS) {
-        setState((prev) => applyOperator(prev, key));
-      } else if (key === 'Enter' || key === '=') {
-        event.preventDefault();
-        setState((prev) => evaluate(prev));
-      } else if (key === 'Escape' || key.toLowerCase() === 'c') {
-        setState(clearCalculator());
-      }
-    };
+  const handleSelectPreset = (percent) => {
+    setState((prev) => ({ ...prev, tipPercent: String(percent) }));
+  };
 
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const handleStepPeople = (delta) => {
+    setState((prev) => ({ ...prev, people: stepPeople(prev.people, delta) }));
+  };
 
-  const expression =
-    state.previousValue !== null && state.operator
-      ? `${state.previousValue} ${OPERATOR_LABELS[state.operator]}`
-      : '';
+  const handleReset = () => {
+    setState(INITIAL_STATE);
+  };
+
+  const currentPeopleNum = Number(state.people);
+  const canDecrementPeople = Number.isInteger(currentPeopleNum) && currentPeopleNum > 1;
 
   return (
     <main className="app">
-      <section className="calculator" aria-label="Calculator">
-        <div className="display">
-          <div className="expression" aria-live="polite">
-            {expression}
+      <section className="calculator" aria-label="Tip Calculator">
+        <header className="header">
+          <h1 className="title">Tip Calculator</h1>
+          <button
+            type="button"
+            className="reset-btn"
+            onClick={handleReset}
+            disabled={isInitial}
+          >
+            Reset
+          </button>
+        </header>
+
+        <div className="field">
+          <label className="label" htmlFor="bill-input">
+            Bill
+          </label>
+          <div className={`input-wrap${errors.bill ? ' has-error' : ''}`}>
+            <span className="affix" aria-hidden="true">
+              $
+            </span>
+            <input
+              id="bill-input"
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              placeholder="0.00"
+              value={state.bill}
+              onChange={updateField('bill')}
+              aria-invalid={Boolean(errors.bill)}
+            />
           </div>
-          <output className="value" data-testid="display">
-            {state.display}
-          </output>
+          {errors.bill && (
+            <p className="error-text" role="alert">
+              {errors.bill}
+            </p>
+          )}
         </div>
 
-        <div className="keypad">
-          {BUTTONS.map((button) => {
-            const isActiveOperator =
-              button.type === 'operator' &&
-              state.operator === button.value &&
-              state.waitingForOperand;
+        <div className="field">
+          <label className="label" htmlFor="tip-input">
+            Tip %
+          </label>
+          <div className="tip-presets" role="group" aria-label="Tip percentage presets">
+            {PRESET_TIP_PERCENTS.map((percent) => {
+              const isSelected = state.tipPercent.trim() === String(percent);
+              return (
+                <button
+                  key={percent}
+                  type="button"
+                  className={`preset-btn${isSelected ? ' is-active' : ''}`}
+                  aria-pressed={isSelected}
+                  onClick={() => handleSelectPreset(percent)}
+                >
+                  {percent}%
+                </button>
+              );
+            })}
+          </div>
+          <div className={`input-wrap${errors.tipPercent ? ' has-error' : ''}`}>
+            <input
+              id="tip-input"
+              type="number"
+              min="0"
+              step="0.5"
+              inputMode="decimal"
+              placeholder="Custom"
+              value={state.tipPercent}
+              onChange={updateField('tipPercent')}
+              aria-invalid={Boolean(errors.tipPercent)}
+            />
+            <span className="affix" aria-hidden="true">
+              %
+            </span>
+          </div>
+          {errors.tipPercent && (
+            <p className="error-text" role="alert">
+              {errors.tipPercent}
+            </p>
+          )}
+        </div>
 
-            return (
-              <button
-                key={button.label}
-                type="button"
-                className={`key key--${button.type}${
-                  isActiveOperator ? ' is-active' : ''
-                }`}
-                style={button.span ? { gridColumn: `span ${button.span}` } : undefined}
-                onClick={() => handleAction(button)}
-              >
-                {button.label}
-              </button>
-            );
-          })}
+        <div className="field">
+          <label className="label" htmlFor="people-input">
+            Split Between
+          </label>
+          <div className="stepper">
+            <button
+              type="button"
+              className="stepper-btn"
+              aria-label="Decrease people"
+              disabled={!canDecrementPeople}
+              onClick={() => handleStepPeople(-1)}
+            >
+              −
+            </button>
+            <div className={`input-wrap stepper-input${errors.people ? ' has-error' : ''}`}>
+              <input
+                id="people-input"
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={state.people}
+                onChange={updateField('people')}
+                aria-invalid={Boolean(errors.people)}
+              />
+              <span className="affix affix--text" aria-hidden="true">
+                {currentPeopleNum === 1 ? 'person' : 'people'}
+              </span>
+            </div>
+            <button
+              type="button"
+              className="stepper-btn"
+              aria-label="Increase people"
+              onClick={() => handleStepPeople(1)}
+            >
+              +
+            </button>
+          </div>
+          {errors.people && (
+            <p className="error-text" role="alert">
+              {errors.people}
+            </p>
+          )}
+        </div>
+
+        <div className="summary" aria-live="polite">
+          <div className="summary-row summary-row--primary">
+            <div>
+              <div className="summary-label">Tip / person</div>
+            </div>
+            <output className="summary-value" data-testid="tip-per-person">
+              {formatCurrency(result.tipPerPerson)}
+            </output>
+          </div>
+
+          <div className="summary-row summary-row--primary">
+            <div>
+              <div className="summary-label">Total / person</div>
+            </div>
+            <output className="summary-value summary-value--accent" data-testid="total-per-person">
+              {formatCurrency(result.totalPerPerson)}
+            </output>
+          </div>
+
+          <div className="summary-divider" />
+
+          <div className="summary-row">
+            <span className="summary-sublabel">Total tip</span>
+            <output className="summary-subvalue" data-testid="total-tip">
+              {formatCurrency(result.tipAmount)}
+            </output>
+          </div>
+
+          <div className="summary-row">
+            <span className="summary-sublabel">Total bill</span>
+            <output className="summary-subvalue" data-testid="total-bill">
+              {formatCurrency(result.totalAmount)}
+            </output>
+          </div>
         </div>
       </section>
     </main>
